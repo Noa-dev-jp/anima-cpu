@@ -1,6 +1,6 @@
 // The left side: what to draw. The few things everybody needs are in sight, everything else under "詳細設定".
 import { h, effect, computed, signal, icon, t, duration, stored, key, untracked, panel, lang } from './core.js';
-import { server, queue, form, count, endless, formTime, effortTimes, firstPass, RATIOS, EFFORTS, START, QUALITY, defaults, draw, queueAct,
+import { server, queue, form, count, endless, formTime, effortTimes, firstPass, fastActive, fastAlign, RATIOS, EFFORTS, START, QUALITY, defaults, draw, queueAct,
   loras, presets, pictures, changedAt, api, failed, toast, values, fill, live, replaced } from './store.js';
 import { segmented, slider, toggle, select, textField, row, button, iconButton, popover, menu, ask } from './controls.js';
 import { promptBox, words, hasTag, toggleTag } from './editor.js';
@@ -91,7 +91,11 @@ function shape() {
   const nearest = () => { const a = form.width.peek() * form.height.peek(); return a < 400000 ? 0 : a < 800000 ? 1 : a < 1300000 ? 2 : 3; };
   const nearestRatio = () => { const r = Math.log(form.width.peek() / form.height.peek()); return RATIOS.map(([n, s]) => [Math.abs(Math.log(s[2][0] / s[2][1]) - r), n]).sort((a, b) => a[0] - b[0])[0][1]; };
   return h('section',
-    h('div.sec', h('h3', t('形と大きさ')), h('span.dim', () => `${form.width.v} × ${form.height.v}`, () => (firstPass({ width: form.width.v, height: form.height.v, hires: form.hires.v, init: form.init.v, hires_ratio: form.hires_ratio.v }) ? h('em', { title: t('小さく描いてから大きく仕上げます。直接描くより約2倍速く、構図も安定します') }, t('二段階')) : null))),
+    h('div.sec', h('h3', t('形と大きさ')), h('span.dim', () => {
+      const f = fastActive({ width: form.width.v, height: form.height.v, fast: form.fast.v, init: form.init.v });
+      const [dw, dh] = f ? fastAlign(form.width.v, form.height.v) : [form.width.v, form.height.v];
+      return `${dw} × ${dh}`;
+    }, () => (fastActive({ width: form.width.v, height: form.height.v, fast: form.fast.v, init: form.init.v }) ? h('em', { title: t('小さく描いて Steppe で 2 倍に拡大します。大きい絵が速く描けます') }, t('高速')) : firstPass({ width: form.width.v, height: form.height.v, hires: form.hires.v, init: form.init.v, hires_ratio: form.hires_ratio.v }) ? h('em', { title: t('小さく描いてから大きく仕上げます。直接描くより約2倍速く、構図も安定します') }, t('二段階')) : null))),
     h('div.ratios', { role: 'radiogroup', 'aria-label': t('縦横の比') }, RATIOS.map(([name]) => {
       const [a, b] = name.split(':').map(Number);
       const k = 19 / Math.max(a, b);
@@ -107,6 +111,10 @@ function effort() {
   const amount = signal(endless.peek() ? 'loop' : count.peek());
   effect(() => { const v = amount.v; endless.v = v === 'loop'; if (v !== 'loop') count.v = v; });
   return h('section',
+    () => (server.v.fast && !form.init.v ? [
+      h('div.sec', h('h3', t('描き方')), h('span.hint', { title: t('大きい絵を Steppe で速く拡大し、小さい顔だけ自動で描き直します'), tabIndex: 0 }, '?')),
+      segmented(form.fast, [[false, t('通常')], [true, t('高速')]], { label: t('描き方') }),
+    ] : null),
     h('div.sec', h('h3', t('仕上がり'))),
     h('div.seg.two', { role: 'radiogroup', 'aria-label': t('仕上がり') }, EFFORTS.map((e, i) => h('button', { type: 'button', role: 'radio', 'aria-checked': () => (chosen.v === i ? 'true' : 'false'), onclick: () => { form.steps.v = e.steps; form.hires_steps.v = e.hires_steps; } },
       h('span', t(e.name)), h('small', () => { const s = effortTimes.v[i]; return s ? duration(s) : t('{n}ステップ', { n: e.steps }); })))),
@@ -128,7 +136,7 @@ function seedField() {
 }
 
 // --- everything else ---
-const MORE = ['steps', 'cfg', 'negative', 'sampler', 'scheduler', 'sigmas', 'hires', 'hires_sigma', 'hires_steps', 'hires_ratio', 'hires_upscaler', 'eta', 'flow_shift', 'cache', 'cache_threshold', 'sample_args', 'ref_mp', 'prefix'];
+const MORE = ['steps', 'cfg', 'negative', 'sampler', 'scheduler', 'sigmas', 'hires', 'hires_sigma', 'hires_steps', 'hires_ratio', 'hires_upscaler', 'face_fix', 'eta', 'flow_shift', 'cache', 'cache_threshold', 'sample_args', 'ref_mp', 'prefix'];
 function more() {
   const fields = server.v.fields;
   const base = defaults();
@@ -152,12 +160,15 @@ function more() {
       () => (form.cfg.v > 1 ? line('negative', 'ネガティブ', promptBox({ value: form.negative, label: 'ネガティブプロンプト', placeholder: '避けたいもの', small: true }), '避けたいもの。CFG が 1 のときは使われません', true) : null)),
     h('div.group', h('h4', t('大きさと二段階')),
       row(t('幅 × 高さ'), h('div.wh', size('width', '幅'), iconButton('refresh', t('縦と横を入れ替える'), () => { const w = form.width.v; form.width.v = form.height.v; form.height.v = w; }, { class: 'ib tiny' }), size('height', '高さ')), { hint: t('16 の倍数に丸めます') }),
-      line('hires', '二段階で描く', segmented(form.hires, [['auto', t('自動')], ['on', t('常に')], ['off', t('しない')]], { label: t('二段階で描く') }), '小さく描いてから大きく仕上げます。直接描くより約2倍速く、構図も安定します'),
-      () => (form.hires.v === 'off' ? null : [
-        range('hires_sigma', '仕上げの描き直し', '大きいほど細部を描き足し、小さいほど 1 段目のまま', { step: 0.05 }),
-        range('hires_steps', '仕上げのステップ', '2 段目の回数。大きい絵では時間に直結します', { max: 8 }),
-        range('hires_ratio', '1 段目の大きさ', '仕上がりに対する比', { step: 0.05 }),
-        line('hires_upscaler', '拡大の方法', select(form.hires_upscaler, fields.hires_upscaler[1].map((v) => [v, v]), t('拡大の方法')))])),
+      () => (fastActive({ width: form.width.v, height: form.height.v, fast: form.fast.v, init: form.init.v })
+        ? line('face_fix', '小さい顔を直す', toggle(form.face_fix, t('小さい顔を直す')), '高速モードで全身絵などの小さい顔を自動で描き直します')
+        : [
+          line('hires', '二段階で描く', segmented(form.hires, [['auto', t('自動')], ['on', t('常に')], ['off', t('しない')]], { label: t('二段階で描く') }), '小さく描いてから大きく仕上げます。直接描くより約2倍速く、構図も安定します'),
+          () => (form.hires.v === 'off' ? null : [
+            range('hires_sigma', '仕上げの描き直し', '大きいほど細部を描き足し、小さいほど 1 段目のまま', { step: 0.05 }),
+            range('hires_steps', '仕上げのステップ', '2 段目の回数。大きい絵では時間に直結します', { max: 8 }),
+            range('hires_ratio', '1 段目の大きさ', '仕上がりに対する比', { step: 0.05 }),
+            line('hires_upscaler', '拡大の方法', select(form.hires_upscaler, fields.hires_upscaler[1].map((v) => [v, v]), t('拡大の方法')))])])),
     h('div.group', h('h4', t('上級')),
       line('prefix', '品質タグの中身', textField(form.prefix, { label: t('品質タグの中身'), placeholder: QUALITY, onset: (v) => v && stored('prefix', v) }), 'プロンプトの先頭に毎回付ける言葉。safe は露出の多い絵を避けるためのタグです', true),
       range('eta', 'Eta', '毎ステップ足すノイズ。左端でサンプラーの標準', { step: 0.05, max: 1, auto: [-1, t('標準')] }),

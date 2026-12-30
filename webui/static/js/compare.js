@@ -3,7 +3,7 @@ import { h, effect, signal, icon, t, clamp, stored, panel, onClose } from './cor
 import { iconButton, segmented } from './controls.js';
 import { settingsOf } from './actions.js';
 
-const NAMES = { prompt: 'プロンプト', seed: 'シード', steps: 'ステップ', cfg: 'CFG', sampler: 'サンプラー', scheduler: 'スケジューラー', loras: 'LoRA', width: '幅', height: '高さ', hires_steps: '仕上げのステップ', hires_sigma: '仕上げの描き直し',
+const NAMES = { prompt: 'プロンプト', seed: 'シード', steps: 'ステップ', cfg: 'CFG', sampler: 'サンプラー', scheduler: 'スケジューラー', loras: 'LoRA', width: '幅', height: '高さ', fast: '高速', face_fix: '小さい顔を直す', hires_steps: '仕上げのステップ', hires_sigma: '仕上げの描き直し',
   hires_ratio: '1 段目の大きさ', hires: '二段階で描く', ref: '参照画像', ref_strength: '参照の強さ', ref_mode: '参照するもの', init: '下絵', init_strength: '描き直す強さ', flow_shift: 'Flow shift', eta: 'Eta', prefix: '品質タグ', negative: 'ネガティブ', cache: '計算の省略' };
 
 export const openCompare = panel((a, b) => {
@@ -40,7 +40,7 @@ export const openCompare = panel((a, b) => {
   });
   const table = signal([]);
   Promise.all([settingsOf(a), settingsOf(b)]).then(([x, y]) => {
-    const show = (v) => (v === undefined || v === '' ? '—' : Array.isArray(v) ? v.map((l) => `${l.name} ${l.weight}`).join('、') || '—' : String(v));
+    const show = (v) => (v === undefined || v === '' ? '—' : typeof v === 'boolean' ? (v ? t('オン') : t('オフ')) : Array.isArray(v) ? v.map((l) => `${l.name} ${l.weight}`).join('、') || '—' : String(v));
     table.v = Object.keys(NAMES).map((k) => [k, show(x[k]), show(y[k])]).filter(([, p, q]) => p !== q);
   }).catch(() => {});
   const words = (text, other) => { const o = new Set(other.split(',').map((w) => w.trim())); return text.split(',').map((w) => w.trim()).filter(Boolean).map((w, i) => [i ? ', ' : '', o.has(w) ? w : h('mark', w)]); };

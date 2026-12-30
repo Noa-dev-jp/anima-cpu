@@ -33,10 +33,23 @@ def computer() -> int:
     return zlib.crc32("\n".join([*sorted(names), str(os.cpu_count())]).encode())
 
 
-def first_pass(p: dict) -> tuple[int, int] | None:
+def fast_align(w: int, h: int) -> tuple[int, int]:
+    """Align target dimensions to nearest multiple of 32 (half-away-from-zero, min 64), matching C++ align_to_32."""
+    return max(64, int(math.floor(w / 32.0 + 0.5)) * 32), max(64, int(math.floor(h / 32.0 + 0.5)) * 32)
+
+
+def fast_active(p: dict, available: bool = True) -> bool:
+    """Whether --fast will use Steppe 2x upscale rather than falling back to normal mode."""
+    if not available or not p.get("fast") or p.get("init"):
+        return False
+    aw, ah = fast_align(p["width"], p["height"])
+    return aw * ah >= 980_000
+
+
+def first_pass(p: dict, fast_available: bool = True) -> tuple[int, int] | None:
     """The size of the first of two stages, or None when the picture is drawn in one."""
     w, h = p["width"], p["height"]
-    if p["hires"] == "off" or p["init"] or (p["hires"] == "auto" and w * h < 500_000):
+    if fast_active(p, fast_available) or p["hires"] == "off" or p["init"] or (p["hires"] == "auto" and w * h < 500_000):
         return None
     ratio = max(p["hires_ratio"], (250_000 / (w * h)) ** 0.5)  # the model draws badly below about 512x512
     if ratio > 0.95:
@@ -107,8 +120,9 @@ class Timing:
     def steps(self, p: dict) -> list[list[tuple[list, float, float]]]:
         """For each stage of the picture, (kind, megapixels, units) of its steps."""
         c = self.config
+        avail = c.fast_available
         full = p["width"] * p["height"] / 1e6
-        small = first_pass(p)
+        small = first_pass(p, avail)
         n = len([x for x in p["sigmas"].split(",") if x.strip()]) - 1 if p["sigmas"] else p["steps"]
         kind = [sorted(x["id"] for x in p["loras"]), bool(p["ref"]), p["cfg"] > 1, p["cache"], c["preview"] == "tae", False]
         cost = (1.2 if p["loras"] else 1) * (1.25 if p["ref"] else 1) * (2 if p["cfg"] > 1 else 1)
@@ -121,6 +135,10 @@ class Timing:
                 units = size * (1 + size / 3) * cost * runs + (DECODE["tae"] * size if c["preview"] == "tae" else 0)
                 out.append((kind, size, units + (0 if i else before)))
             return out
+        if fast_active(p, avail):
+            aw, ah = fast_align(p["width"], p["height"])
+            half = (aw // 2) * (ah // 2) / 1e6
+            return [stage(half, max(n, 1), kind)]
         if not small:
             return [stage(full, max(n, 1), kind)]
         size = small[0] * small[1] / 1e6
@@ -154,8 +172,13 @@ class Clock:
             + init * (0.05 + (1 + mask) * ENCODE[c["decoder"]] * self.size)
         self.before = timing.look("start", start)[0] or guess * rate[0]
         self.plan[0] += self.before
-        self.finish = [c["decoder"], tiled]
-        end = timing.look("end", self.finish, self.size)[0] or DECODE[c["decoder"]] * (4 if tiled else 1) * rate[-1]
+        is_fast = fast_active(p, c.fast_available)
+        if is_fast:
+            aw, ah = fast_align(p["width"], p["height"])
+            self.size = aw * ah / 1e6
+        self.finish = [c["decoder"], tiled, is_fast] if is_fast else [c["decoder"], tiled]
+        extra = (0.6 if p.get("face_fix", True) else 0.35) if is_fast else 0.0
+        end = timing.look("end", self.finish, self.size)[0] or (DECODE[c["decoder"]] * (4 if tiled else 1) + extra) * rate[-1]
         self.plan.append(end * self.size)
         self.cold, self.since, self.at = cold, now, 0
         self.took: list[float] = []         # seconds, for the parts that are over
@@ -226,7 +249,7 @@ class Clock:
         """The finish in pieces: every one that is done tells more about the rest."""
         steps = len(self.steps)
         if not self.tiles:
-            self.tiles, self.finish = count, [self.finish[0], True]
+            self.tiles, self.finish = count, [self.finish[0], True, *self.finish[2:]]
             self.plan[steps:] = [self.plan[steps] * self.pace / count] * count
             self.spent = self.expected = 0.0
             self.trust = self.plan[steps]

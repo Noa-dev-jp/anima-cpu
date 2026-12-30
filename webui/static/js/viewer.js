@@ -265,7 +265,7 @@ function sidebar(picture) {
       h('section', h('div.sec', h('h3', t('プロンプト')), iconButton('copy', t('コピー'), () => copyText(p.prompt), { class: 'ib tiny' })), p.prompt ? h('p.v-prompt', tagsOf(p.prompt)) : h('p.none', t('(記録なし)')),
         m.prefix ? h('p.fine', `+ ${m.prefix}`) : null, d?.negative && p.cfg > 1 ? h('p.fine', `${t('ネガティブ')}: ${d.negative}`) : null),
       p.loras.length ? h('section', h('h3', 'LoRA'), p.loras.map(([n, w]) => line(n, w))) : null,
-      h('section', h('h3', t('設定')), h('dl', line(t('大きさ'), `${p.w} × ${p.h}`), line(t('シード'), p.seed, p.seed), line(t('ステップ'), m.hires_steps > 1 ? `${p.steps} + ${m.hires_steps}` : p.steps), p.cfg > 1 ? line('CFG', p.cfg) : null,
+      h('section', h('h3', t('設定')), h('dl', line(t('大きさ'), `${p.w} × ${p.h}`), line(t('シード'), p.seed, p.seed), line(t('ステップ'), !m.fast && m.hires_steps > 1 ? `${p.steps} + ${m.hires_steps}` : p.steps), m.fast ? line(t('描き方'), t('高速')) : null, p.cfg > 1 ? line('CFG', p.cfg) : null,
         line(t('サンプラー'), [p.sampler, p.scheduler].filter(Boolean).join(' / ')), line(t('モデル'), p.model), p.seconds ? line(t('かかった時間'), duration(p.seconds)) : null, m.ref_strength !== undefined ? line(t('参照の強さ'), m.ref_strength) : null, m.init_strength !== undefined && m.init ? line(t('描き直す強さ'), m.init_strength) : null)),
       h('section', h('h3', t('ファイル')), h('dl', line(t('日時'), when(p.created)), line(t('容量'), bytes(p.bytes)), d ? line(t('名前'), d.file, d.file) : null, d ? line(t('場所'), d.folder) : null, p.albums.length ? line(t('アルバム'), albums.v.filter((a) => p.albums.includes(a.id)).map((a) => a.name).join('、')) : null)),
     ];

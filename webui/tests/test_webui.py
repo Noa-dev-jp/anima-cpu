@@ -648,6 +648,68 @@ class Times(Folder):
         self.assertTrue(all(0 < e[4] < 1e4 for e in self.timing.known))
         self.assertLessEqual(len(self.timing.known), 80)
 
+    def test_fast_mode(self):
+        # fast_available requires .sd-tag >= anima-lowmem-8 and steppe-wan21.safetensors
+        c = self.config
+        self.assertFalse(c.fast_available)
+        c.bin.mkdir(parents=True, exist_ok=True)
+        (c.bin / ".sd-tag").write_text("anima-lowmem-7\n")
+        (c.home / "steppe-wan21.safetensors").write_bytes(b"steppe")
+        self.assertFalse(c.fast_available)
+        (c.bin / ".sd-tag").write_text("anima-lowmem-8\n")
+        self.assertTrue(c.fast_available)
+        # normalize & request: fast omits hires and keeps target width/height
+        p = normalize({"prompt": "1girl", "width": 832, "height": 1216, "fast": True, "face_fix": False})
+        self.assertTrue(p["fast"])
+        self.assertFalse(p["face_fix"])
+        self.assertIsNone(first_pass(p))
+        app = server.App(self.dir)
+        self.assertTrue(app.state()["fast"])
+        req = asyncio.run(app.queue.request(p))
+        self.assertNotIn("hires", req)
+        self.assertEqual((req["width"], req["height"], req["fast"], req["face_fix"]), (832, 1216, True, False))
+        # timing: fast mode is 1 stage and estimated faster than normal 2-stage
+        pc = Computer(self.timing)
+        pc.draw(**self.WIDE)
+        t_normal = self.timing.total(normalize({"prompt": "x", **self.WIDE}))
+        t_fast = self.timing.total(normalize({"prompt": "x", **self.WIDE, "fast": True}))
+        self.assertEqual(len(self.timing.steps(p)), 1)
+        self.assertIsNotNone(t_fast)
+        self.assertLess(t_fast, t_normal)
+        # B1: small picture with fast=True respects user hires settings
+        p_small_off = normalize({"prompt": "1girl", "width": 768, "height": 1024, "fast": True, "hires": "off"})
+        req_small_off = asyncio.run(app.queue.request(p_small_off))
+        self.assertNotIn("fast", req_small_off)
+        self.assertNotIn("hires", req_small_off)
+        p_small_2 = normalize({"prompt": "1girl", "width": 768, "height": 1024, "fast": True, "hires": "auto", "hires_steps": 2})
+        req_small_2 = asyncio.run(app.queue.request(p_small_2))
+        self.assertNotIn("fast", req_small_2)
+        self.assertEqual(len(req_small_2["hires"]["custom_sigmas"]), 3)
+        # B2: 1008x1008 aligns to 1024x1024 in queue/request; 464x2032 aligns to 480x2048 (>= 980k -> fast)
+        p_1008 = normalize({"prompt": "1girl", "width": 1008, "height": 1008, "fast": True})
+        req_1008 = asyncio.run(app.queue.request(p_1008))
+        self.assertEqual((req_1008["width"], req_1008["height"], req_1008["fast"]), (1024, 1024, True))
+        p_464 = normalize({"prompt": "1girl", "width": 464, "height": 2032, "fast": True})
+        req_464 = asyncio.run(app.queue.request(p_464))
+        self.assertEqual((req_464["width"], req_464["height"], req_464["fast"]), (480, 2048, True))
+        # C4: tiling preserves fast finish tag
+        clk = self.timing.clock(p)
+        clk._tile(1, 4, 1.0)
+        self.assertEqual(clk.finish, [self.config["decoder"], True, True])
+        # D1: _save strips fast/face_fix when fast_active is False (e.g. 768x1024), keeps fast when True (832x1216)
+        from app.jobs import Job
+        (self.dir / "outputs").mkdir(exist_ok=True)
+        asyncio.run(app.queue._save(Job(p_small_off, "b1", "", False), png(768, 1024), 1.0))
+        asyncio.run(app.queue._save(Job(p, "b2", "", False), png(832, 1216), 1.0))
+        rows = app.library.rows()
+        cols = rows["columns"]
+        saved = {dict(zip(cols, r))["w"]: meta.settings(meta.read(app.library.path(dict(zip(cols, r))["uid"]))) for r in rows["rows"]}
+        self.assertNotIn("fast", saved[768])
+        self.assertNotIn("face_fix", saved[768])
+        self.assertTrue(saved[832].get("fast"))
+        self.assertIs(saved[832].get("face_fix"), False)
+        app.library.close()
+
 
 if __name__ == "__main__":
     unittest.main()

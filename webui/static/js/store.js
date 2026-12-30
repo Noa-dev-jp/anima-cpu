@@ -215,9 +215,19 @@ export function replaced(before, text) {
   toast(text, changed && before.prompt ? { label: t('元に戻す'), action: () => { for (const k in before) form[k].v = before[k]; }, ms: 7000 } : {});
 }
 
+export function fastAlign(w, hgt) {
+  return [Math.max(64, Math.floor(w / 32 + 0.5) * 32), Math.max(64, Math.floor(hgt / 32 + 0.5) * 32)];
+}
+
+export function fastActive(p) {
+  if (!p.fast || p.init || !server.v?.fast) return false;
+  const [aw, ah] = fastAlign(p.width, p.height);
+  return aw * ah >= 980000;
+}
+
 export function firstPass(p) {             // the size of the first of two stages, as in timing.py
   const { width: w, height: hgt } = p;
-  if (p.hires === 'off' || p.init || (p.hires === 'auto' && w * hgt < 500000)) return null;
+  if (fastActive(p) || p.hires === 'off' || p.init || (p.hires === 'auto' && w * hgt < 500000)) return null;
   const r = Math.max(p.hires_ratio, Math.sqrt(250000 / (w * hgt)));
   return r > 0.95 ? null : [Math.round(w * r / 16) * 16, Math.round(hgt * r / 16) * 16];
 }
@@ -226,7 +236,7 @@ export function firstPass(p) {             // the size of the first of two stage
 export async function estimate(list) {    // seconds for each, null for what is not known yet
   try { return (await api('/api/estimate', { params: list })).seconds; } catch { return list.map(() => null); }
 }
-const TIMED = ['width', 'height', 'steps', 'cfg', 'sampler', 'hires', 'hires_steps', 'hires_ratio', 'hires_upscaler', 'loras', 'ref', 'ref_mp', 'init', 'mask', 'sigmas', 'cache'];
+const TIMED = ['width', 'height', 'steps', 'cfg', 'sampler', 'hires', 'hires_steps', 'hires_ratio', 'hires_upscaler', 'fast', 'face_fix', 'loras', 'ref', 'ref_mp', 'init', 'mask', 'sigmas', 'cache'];
 export const formTime = signal(null);     // for one picture as the form is now
 export const effortTimes = signal([]);    // and for each of EFFORTS
 let asked = 0;

@@ -21,7 +21,7 @@ from .httpd import log
 from .library import Library
 from .loras import Loras
 from .thumbs import Thumbs
-from .timing import Clock, Timing, first_pass
+from .timing import Clock, Timing, fast_active, fast_align, first_pass
 
 SAMPLERS = ("euler", "euler_a", "heun", "dpm2", "dpm++2s_a", "dpm++2m", "dpm++2mv2", "ipndm", "ipndm_v", "lcm",
             "ddim_trailing", "tcd", "res_multistep", "res_2s", "er_sde", "euler_cfg_pp", "euler_a_cfg_pp", "euler_ge",
@@ -38,6 +38,7 @@ FIELDS = {
     "sampler": (str, "euler", SAMPLERS), "scheduler": (str, "beta", SCHEDULERS),
     "hires": (str, "auto", ("auto", "on", "off")), "hires_sigma": (float, 0.8, 0.1, 1.0),
     "hires_steps": (int, 1, 1, 20), "hires_ratio": (float, 0.5, 0.35, 0.9), "hires_upscaler": (str, "Latent", UPSCALERS),
+    "fast": (bool, False), "face_fix": (bool, True),
     "ref": (str, "", 0, 200), "ref_strength": (float, 1.0, 0.0, 2.0), "ref_mode": (str, "cs", ("cs", "char")),
     "ref_mp": (float, 0.25, 0.1, 1.0),
     "init": (str, "", 0, 200), "init_strength": (float, 0.6, 0.05, 1.0), "mask": (str, "", 0, 200),
@@ -53,6 +54,10 @@ def _clean(name: str, value):
     kind, default, *limits = FIELDS[name]
     if value is None:
         return default
+    if kind is bool:
+        if not isinstance(value, bool):
+            raise ValueError(f"{name}: 真偽値を指定してください")
+        return value
     if kind in (int, float):
         if isinstance(value, bool) or not isinstance(value, (int, float)) or value != value:
             raise ValueError(f"{name}: 数値を指定してください")
@@ -173,6 +178,8 @@ class Queue:
                     raise ValueError(f"画像が見つかりません: {base[key]}")
             if base["ref"] and not self.config.snapref.is_file():
                 raise ValueError("参照画像を使うには、先に install.sh --snapref でアダプタを入れてください")
+            if fast_active(base, self.config.fast_available):
+                base["width"], base["height"] = fast_align(base["width"], base["height"])
             made.append(base)
         jobs = []
         start = raw.get("seed", -1)
@@ -381,12 +388,17 @@ fn main() {{
             r["cache_option"] = f"threshold={p['cache_threshold']}" if p["cache"] != "spectrum" else ""
         if p["sigmas"]:
             sample["custom_sigmas"] = [float(x) for x in p["sigmas"].split(",") if x.strip()]
-        small = first_pass(p)
-        if small:
-            n, s = p["hires_steps"], p["hires_sigma"]
-            r["width"], r["height"] = small
-            r["hires"] = {"enabled": True, "target_width": p["width"], "target_height": p["height"],
-                          "upscaler": p["hires_upscaler"], "custom_sigmas": [round(s * (n - i) / n, 4) for i in range(n + 1)]}
+        if fast_active(p, c.fast_available):
+            r["width"], r["height"] = fast_align(p["width"], p["height"])
+            r["fast"] = True
+            r["face_fix"] = p["face_fix"]
+        else:
+            small = first_pass(p, False)
+            if small:
+                n, s = p["hires_steps"], p["hires_sigma"]
+                r["width"], r["height"] = small
+                r["hires"] = {"enabled": True, "target_width": p["width"], "target_height": p["height"],
+                              "upscaler": p["hires_upscaler"], "custom_sigmas": [round(s * (n - i) / n, 4) for i in range(n + 1)]}
         if p["init"]:
             source = self.input(c.inputs, p["init"])
             if not source:
@@ -473,6 +485,9 @@ fn main() {{
     async def _save(self, job: Job, data: bytes, seconds: float) -> None:
         c, p = self.config, job.params
         kept = {k: v for k, v in p.items() if v != FIELDS.get(k, (0, None))[1] or k in ("prompt", "width", "height", "steps", "cfg", "seed", "sampler", "scheduler")}
+        if not fast_active(p, c.fast_available):
+            kept.pop("fast", None)
+            kept.pop("face_fix", None)
         kept.update(model=re.sub(r"\.(gguf|safetensors)$", "", c["model"]), batch=job.batch, seconds=seconds)
         if c["decoder"] != "tae":
             kept["decoder"] = c["decoder"]

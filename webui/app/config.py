@@ -138,7 +138,7 @@ class Config:
 
     def models(self) -> list[str]:
         """Diffusion models in ANIMA_HOME: every big GGUF / safetensors that is not one of the other parts."""
-        other = re.compile(r"qwen|(^|[_-])vae|taew|taesd|snapref|lora", re.I)
+        other = re.compile(r"qwen|(^|[_-])vae|taew|taesd|snapref|lora|steppe|lffd", re.I)
         return sorted(p.name for p in self.home.iterdir()
                       if p.suffix in (".gguf", ".safetensors") and not other.search(p.name)
                       and p.stat().st_size > 300_000_000)
@@ -153,6 +153,15 @@ class Config:
     @property
     def snapref(self) -> Path:
         return self.home / "snapref_v3.safetensors"
+
+    @property
+    def steppe(self) -> Path:
+        return self.home / "steppe-wan21.safetensors"
+
+    @property
+    def fast_available(self) -> bool:
+        m = re.fullmatch(r"anima-lowmem-(\d+)", self.release)
+        return bool(m and int(m.group(1)) >= 8 and self.steppe.is_file())
 
     def lora_dirs(self) -> list[Path]:
         dirs = [self.loras, REPO / "loras", *map(Path, self["lora_dirs"])]
