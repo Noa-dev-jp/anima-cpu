@@ -248,7 +248,7 @@ Anima 采用 CircleStone Labs Non-Commercial License，模型及其衍生品（�
 
 - **Muse VM（2026-12-27，v1.2，公开版 Q4_K_M）：** 已在 AMD EPYC 9D25（`zen4`）上验证全新安装（`install.sh --snapref`）、512×512（1 分 16 秒，峰值独占内存 205 MiB）、832×1216 两阶段生成（t2i 2 分 09 秒〜2 分 19 秒、峰值独占内存 477 MiB；角色 LoRA 3 分 05 秒；SnapRef 命中缓存 3 分 11 秒）；在 Intel Xeon Platinum 8321HC（`cooperlake`）宿主机上也已验证可跑通两阶段生成、角色 LoRA 与 SnapRef。
 - **Muse VM（2026-12-29，v1.3，AMD EPYC 9D25 / `zen4`）：** 在 832×1216 两阶段生成下验证 t2i、角色 LoRA 与 SnapRef（新参考图），与 v1.2 逐像素完全一致，耗时缩短 23%〜27%。
-- **Muse VM（2026-12-31，v1.5 发布前构建）：** 已在常规模式与高速模式下验证 832×1216 的 t2i、角色 LoRA 与 SnapRef。
+- **Muse VM（2026-12-31，v1.5 发布前构建）：** 已在常规模式与高速模式下验证 832×1216 的 t2i、角色 LoRA 与 SnapRef。常规模式的图像与 v1.4 逐像素一致。
 - **WSL2（Ubuntu 24.04，v1.2）：** 已用 Anima base 的 Q4 验证 512×512、832×1216 两阶段生成、角色 LoRA、SnapRef 与离线安装。
 - **WSL2（Ubuntu 24.04，Core i3-12100F，无 AVX-512，v1.3）：** 已验证空目录全新安装、从 v1.2 升级，以及使用公开版 Q4_K_M 与 v1.2 逐像素一致（512×512、832×1216 两阶段生成、角色 LoRA、SnapRef）。
 - **WSL2（Ubuntu 24.04，Core i3-12100F，WebUI，2026-12-30）：** 已验证从 Windows 浏览器打开并生成，结果与 `sd-cli` 逐像素一致（512×512、832×1216 两阶段生成、角色 LoRA、SnapRef）。

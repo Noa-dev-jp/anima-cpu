@@ -248,7 +248,7 @@ Animaは CircleStone Labs Non-Commercial License。モデルと派生物（LoRA�
 
 - **Muse の VM（2026-12-27、v1.2、公開版の Q4_K_M）:** 新規導入（`install.sh --snapref`）、512×512（1分16秒、専有メモリ最大 205 MiB）、832×1216 二段階生成（t2i 2分09秒〜2分19秒・専有メモリ最大 477 MiB、キャラLoRA 3分05秒、SnapRef キャッシュあり 3分11秒）を AMD EPYC 9D25（`zen4`）で確認済み。Intel Xeon Platinum 8321HC（`cooperlake`）ホストでも二段階生成・キャラLoRA・SnapRef の完走を確認済み。
 - **Muse の VM（2026-12-29、v1.3、AMD EPYC 9D25 / `zen4`）:** 832×1216 二段階生成の t2i・キャラLoRA・SnapRef（新しい参照画像）で、v1.2 と全画素一致、時間は 23〜27% 短縮を確認済み。
-- **Muse の VM（2026-12-31、v1.5 の公開前のビルド）:** 832×1216 の t2i・キャラLoRA・SnapRef を、通常モードと高速モードで確認済み。
+- **Muse の VM（2026-12-31、v1.5 の公開前のビルド）:** 832×1216 の t2i・キャラLoRA・SnapRef を、通常モードと高速モードで確認済み。通常モードの絵は v1.4 と全画素一致。
 - **WSL2（Ubuntu 24.04、v1.2）:** 512×512、832×1216 二段階生成、キャラLoRA、SnapRef、オフライン導入を Anima base の Q4 で確認済み。
 - **WSL2（Ubuntu 24.04、Core i3-12100F、AVX-512 なし、v1.3）:** 空のフォルダへの新規導入と、v1.2 からの更新、公開版の Q4_K_M で v1.2 と全画素一致（512×512、832×1216 二段階生成、キャラLoRA、SnapRef）を確認済み。
 - **WSL2（Ubuntu 24.04、Core i3-12100F、WebUI、2026-12-30）:** Windows のブラウザから開いて描き、`sd-cli` と全画素一致（512×512、832×1216 二段階生成、キャラLoRA、SnapRef）を確認済み。
