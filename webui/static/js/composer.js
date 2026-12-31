@@ -114,6 +114,7 @@ function effort() {
     () => (server.v.fast && !form.init.v ? [
       h('div.sec', h('h3', t('描き方')), h('span.hint', { title: t('大きい絵を Steppe で速く拡大し、小さい顔だけ自動で描き直します'), tabIndex: 0 }, '?')),
       segmented(form.fast, [[false, t('通常')], [true, t('高速')]], { label: t('描き方') }),
+      () => (form.fast.v && !fastActive({ width: form.width.v, height: form.height.v, fast: true, init: form.init.v }) ? h('p.dim', { role: 'status', style: { margin: '5px 0 8px' } }, t('この大きさでは通常で描きます')) : null),
     ] : null),
     h('div.sec', h('h3', t('仕上がり'))),
     h('div.seg.two', { role: 'radiogroup', 'aria-label': t('仕上がり') }, EFFORTS.map((e, i) => h('button', { type: 'button', role: 'radio', 'aria-checked': () => (chosen.v === i ? 'true' : 'false'), onclick: () => { form.steps.v = e.steps; form.hires_steps.v = e.hires_steps; } },
