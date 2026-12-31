@@ -55,18 +55,38 @@ bin-lowmem/sd-cli --diffusion-model anima-q4.gguf --llm qwen3-q4.gguf \
   range, and that your replies will be slow until it finishes: you run on the same CPU.
 - **Run it in the foreground and wait.** On Muse a process left in the background may stop when you end your turn.
 - **Size.** 512×512 with 4 steps by default. For better quality, `-W 512 -H 768 --steps 8`. Never go below the pixel count of 512×512 (`-W 416 -H 640`, for a full body, is just above it).
-- **Large images: two stages.** For anything of about 0.8 megapixels or more, such as 832×1216, do not sample all steps
-  at full size. Replace `-W 512 -H 512 --steps 4` with:
+- **Large images: two stages.** For anything of about 0.8 megapixels or more, such as 832×1216, use this whole command:
 
   ```sh
-  -W 416 -H 608 --steps 4 --hires --hires-width 832 --hires-height 1216 --hires-sigmas 0.8,0.0
+  bin-lowmem/sd-cli --diffusion-model anima-q4.gguf --llm qwen3-q4.gguf \
+    --vae vae.safetensors --taesd taew.safetensors \
+    --lora-model-dir loras --mmap --attn-type flash \
+    -p "<prompt>" \
+    -W 416 -H 608 --steps 4 --hires --hires-width 832 --hires-height 1216 --hires-sigmas 0.8,0.0 \
+    --cfg-scale 1 --sampling-method euler --scheduler beta -t 2 \
+    -o outputs/<what it shows>.png
   ```
 
-  It draws 4 steps at half the width and height and finishes with 1 step at full size, in about 40% of the time on WSL2.
-  For another size, give half of it to `-W` / `-H`, both multiples of 16, and stay near or above the pixel count of
-  416×608. The composition differs from a one-stage image of the same seed. On Muse (EPYC / `zen4`), 832×1216 took about
-  2 min 10 s to 2 min 20 s (about 3 min with a character LoRA or cached SnapRef, and up to about 5 min when the VM is
-  busy; one stage took about 7 minutes). Works with SnapRef (section 4).
+  It draws 4 steps at half the width and height and finishes with 1 step at full size. For another size, give half of it
+  to `-W` / `-H`, both multiples of 16, and stay near or above the pixel count of 416×608. On Muse, 832×1216 took about
+  2 to 4 min (up to about 5 min when the VM is busy). Works with SnapRef (section 4).
+- **Large images, when the user wants them fast.** `--fast` takes 20 to 40% less time (about 1 min 20 s to 2 min 30 s for
+  832×1216 on Muse). The image differs from the two-stage one and shows a little less detail. Small faces are found and
+  redrawn, up to two, about 16 s each. Never put `--hires` in the same command; `-W` / `-H` are the final size:
+
+  ```sh
+  bin-lowmem/sd-cli --diffusion-model anima-q4.gguf --llm qwen3-q4.gguf \
+    --vae vae.safetensors --taesd taew.safetensors \
+    --lora-model-dir loras --mmap --attn-type flash \
+    -p "<prompt, with the eye colour>" \
+    -W 832 -H 1216 --fast --steps 4 \
+    --cfg-scale 1 --sampling-method euler --scheduler beta -t 2 \
+    -o outputs/<what it shows>.png
+  ```
+
+  Write the eye colour in the prompt, or eyes tend to turn out brown. Below 980,000 pixels it draws in the normal way.
+- **Check the last lines.** `(success) 832x1216 fast` or `normal` tells the size and the way it was drawn; a line
+  `--fast was not used: ...` says why not. If the size is not the one you meant, such as 416x608, draw it again.
 - **No `--vae-tiling`.** sd-cli decodes in bands by itself: about 200 MB at 512×512 and 480 MB at 832×1216, with the same
   image as decoding it whole. Tiling is slower.
 - **Memory.** sd-cli reads `MemAvailable` when it starts and, when the model does not fit, streams part of it from the
@@ -114,6 +134,7 @@ character (face, hair, eyes, outfit) and the look of the picture carry over, wit
 
 ## 5. When something is wrong
 
+- An exit code other than 0: read the line with the error. `unknown argument: --fast` means an old sd-cli: do section 1 again.
 - `Killed`, or it stops partway: memory ran out. Check that no other sd-cli is running and go back to 512×512. Banded
   decoding already keeps decode memory to about 200 MB at 512×512 and 480 MB at 832×1216; if decoding still runs out of
   memory on a very tight host, lower the band buffer with `SD_TAE_BAND_MB=32` (or add `--vae-tiling` as a last resort).

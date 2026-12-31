@@ -2,7 +2,7 @@
 
 [日本語](README.md) | [English](README.en.md) | 简体中文
 
-**版本：v1.4**（[更新日志](#更新日志)；与模型版本 Anima Turbo v1.1 无关）
+**版本：v1.5**（[更新日志](#更新日志)；与模型版本 Anima Turbo v1.1 无关）
 
 用于在无 GPU 的纯 CPU 环境（例如约 1.1 GB 可用内存的 Muse VM）上生成 Anima 插画的步骤与脚本。
 
@@ -29,7 +29,32 @@
 - 支持将 sd-scripts 格式或 ComfyUI 格式的角色 LoRA 转换为 sd.cpp 格式并加载使用（`tools/convert_lora.py`，用法见 SKILL.md）
 - **无需 LoRA，仅凭 1 张参考图还原角色**（将 [SnapRef](https://github.com/ArcAnima/SnapRef) v3 移植到 sd.cpp：`-r 图片 --snapref snapref_v3.safetensors`）。使用同一张参考图生成第 2 张及之后的图像时，会复用已缓存的解析结果以缩短耗时（Muse 实测：v1.2 832×1216 两阶段由 3 分 45 秒降至 3 分 11 秒；v1.1 512×512 繁忙时由 3 分 15 秒降至 2 分 38 秒）
 - **高速引擎：像素级完全一致，绘制更快**（面向支持 AVX-512 VNNI 的 CPU；在 832×1216 下，Muse 缩短 23%〜27%，Ryzen AI Max+ 395 约缩短 50%；v1.3 起已内置于发布版 sd-cli，无需额外配置，详见[下文](#高速引擎avx-512)）
+- **用于大图的高速模式**（`--fast`；Muse 上 832×1216 缩短 37%〜39%；v1.5 起，详见[下文](#高速模式--fastv15-起)）
 - **可在浏览器中绘制、浏览与搜索的 WebUI**（面向桌面电脑；通过 `webui.sh` 启动，无需额外安装依赖，详见[下文](#webui)）
+
+## 高速模式（`--fast`，v1.5 起）
+
+比常规的两阶段生成更快地绘制 832×1216 等大图。先以一半的宽高绘制，再用 [Steppe](https://huggingface.co/TensorForger/Steppe-Wan2.1)（20M，1 步）放大 2 倍。像全身图这样脸部较小时，会自动检测并重绘脸部（最多 2 张）。
+
+```sh
+bin-lowmem/sd-cli （常用参数） -W 832 -H 1216 --fast -o outputs/fast.png
+```
+
+Muse 实测（2026-12-31，AMD EPYC 9D25，4 步，`-t 2`，seed 42，各 1 次）：
+
+| 条件（832×1216） | 常规（两阶段） | 高速 | 缩短 |
+|---|---:|---:|---:|
+| t2i | 127.6 秒 | **77.7 秒** | -39% |
+| t2i，全身（重绘 1 张小脸） | 114.5 秒 | **92.1 秒** | -20% |
+| 角色 LoRA | 126.6 秒 | **79.6 秒** | -37% |
+| SnapRef | 154.7 秒 | **95.8 秒** | -38% |
+
+- **生成的图像与常规模式不同。** 由于省去了最后的精修，常规模式的细节通常更丰富。常规模式的图像与以前相同。
+- 在 Muse 上，每重绘一张小脸约需 16 秒。可用 `--no-face-fix` 关闭。
+- `-W` 与 `-H` 直接填写成品尺寸。不能与 `--hires` 同时使用。
+- 小于 98 万像素时会自动使用常规模式。最后一行的 `832x1216 fast` 或 `normal` 会显示实际使用的模式。
+- 请在提示词中写明眼睛颜色，否则容易变成棕色。
+- 在 Muse 上，内存占用最多增加 46 MB。
 
 ## v1.2 与 v1.3 对比（832×1216 两阶段生成，Muse 实测，2026-12-29）
 
@@ -107,7 +132,7 @@ git clone --depth 1 https://github.com/sepiablue-ai/anima-cpu ~/anima-cpu
 bash ~/anima-cpu/install.sh
 ```
 
-- 将 sd-cli（位于 `bin-lowmem/`）与模型存放到 `~/anima/`（可通过环境变量 `ANIMA_HOME` 修改），合计约 2 GB。不会改动旧版的 `bin/`、`bin-snapref/` 或 `anima-q3.gguf`。
+- 将 sd-cli（位于 `bin-lowmem/`）与模型存放到 `~/anima/`（可通过环境变量 `ANIMA_HOME` 修改），合计约 2.1 GB。不会改动旧版的 `bin/`、`bin-snapref/` 或 `anima-q3.gguf`。
 - 若仓库的 `assets/` 目录下已存在对应文件，则直接使用而跳过下载（仍会校验 SHA256）。
 - 所有文件都会校验 SHA256。脚本可重复安全执行：已就绪的文件不会重复下载，中断的下载支持断点续传。
 - sd-cli 依赖 `libgomp.so.1`。若缺失，`install.sh` 会中止提示，请通过 `sudo apt install libgomp1` 等命令安装。
@@ -122,14 +147,14 @@ git -C ~/anima-cpu pull
 bash ~/anima-cpu/install.sh
 ```
 
-- 只会重新下载有更新的文件。从 v1.2 升级到 v1.3 时仅更新 sd-cli（约 36 MB），模型、LoRA 和已生成的图片都会保留。从 v1.3 升级到 v1.4 无需重新下载任何文件。
+- 只会重新下载有更新的文件。从 v1.2 升级到 v1.3 时仅更新 sd-cli（约 36 MB），模型、LoRA 和已生成的图片都会保留。从 v1.4 升级到 v1.5 时，只下载 sd-cli（约 39 MB）和高速模式所用的放大模型（39 MB）。
 - 作为 Agent 技能使用时，每次绘制前都会按流程执行上述两条命令，因此会自动保持最新。
 
 ### install.sh 会做什么
 
 为便于运行前审阅，在此列出其行为：
 
-- **下载来源（5 处）：** sd.cpp fork 的 Release（sd-cli zip 包）、Hugging Face 上的 3 个仓库（Q4 模型、文本编码器与 VAE），以及 GitHub 上的 madebyollin/taehv（轻量 VAE）。加上 `--snapref` 时还会下载 Hugging Face 上的 SnapRef v3。详情见下方“组成”表。
+- **下载来源（6 处）：** sd.cpp fork 的 Release（sd-cli zip 包）、Hugging Face 上的 4 个仓库（Q4 模型、文本编码器、VAE 与高速模式所用的放大模型），以及 GitHub 上的 madebyollin/taehv（轻量 VAE）。加上 `--snapref` 时还会下载 Hugging Face 上的 SnapRef v3。详情见下方“组成”表。
 - **校验：** 每个文件放入目标目录前都会与 `install.sh` 中记录的 SHA256 核对，不一致则不会安装。
 - **写入位置：** 仅写入 `~/anima/`（可通过 `ANIMA_HOME` 修改），不使用 sudo。
 - **运行内容：** 启动一次解压后的 `sd-cli --version` 以验证其可正常运行。
@@ -198,6 +223,7 @@ bash ~/anima-cpu/webui.sh
 | `vae.safetensors` | qwen_image_vae（243 MB） | Comfy-Org/Qwen-Image |
 | `taew.safetensors` | TAEHV taew2_1（22 MB，轻量 VAE；完整 VAE 179 秒 → 初期 27 秒，v1.2 下 512×512 约 4 秒、832×1216 约 14 秒） | madebyollin/taehv（GitHub） |
 | `snapref_v3.safetensors` | SnapRef v3 适配器（764 MB，仅 `--snapref` 时下载） | 0ppxnhximxr/snapref-v3 |
+| `steppe-wan21.safetensors` | Steppe Wan2.1 20M（39 MB，高速模式所用的放大模型） | TensorForger/Steppe-Wan2.1 |
 | `bin-lowmem/` | 基于 stable-diffusion.cpp `master-1239-786ac39` 合入 SnapRef、低内存优化与高速引擎的 Linux x86_64 CPU 构建（见下文） | sepiablue-ai/stable-diffusion.cpp（fork） |
 
 ### 关于 bin-lowmem/ 中的 sd-cli
@@ -206,11 +232,13 @@ bash ~/anima-cpu/webui.sh
 
 v1.3 又新增了高速引擎的两个补丁：[patches/fast_engine.patch](patches/fast_engine.patch) 与 [patches/fast_ggml.patch](patches/fast_ggml.patch)（在 `ggml` 目录内、前两个补丁之后应用）。将矩阵乘法、自注意力、交叉注意力、前馈网络（含 LoRA 与 SnapRef）和卷积融合为单个操作执行，避免将中间值写回内存。累加与舍入顺序完全复刻原有代码，因此输出不会变化。已应用 sd.cpp 侧补丁的源码位于 fork 的 [anima-lowmem](https://github.com/sepiablue-ai/stable-diffusion.cpp/tree/anima-lowmem) 分支。
 
+v1.5 新增了高速模式与脸部重绘，以及面向支持 AVX-VNNI 的 CPU 的 [patches/avx_vnni_ggml.patch](patches/avx_vnni_ggml.patch)（在 `ggml` 目录内、`fast_ggml.patch` 之后应用）。sd.cpp 侧的源码位于 fork 的 [anima-lowmem-8](https://github.com/sepiablue-ai/stable-diffusion.cpp/tree/anima-lowmem-8) 分支。
+
 ## 许可证
 
 本仓库中的文件（脚本与文档）采用 [MIT License](LICENSE)。该许可仅适用于本仓库内的文件；`install.sh` 下载的各模型与 stable-diffusion.cpp 分别受其各自来源的许可证约束。
 
-`bin-lowmem/` 中的 sd-cli 是 stable-diffusion.cpp（MIT License）的 fork，包含移植自 SnapRef（Apache-2.0）的代码；相关许可声明已随 fork 和压缩包附上。SnapRef v3 适配器与 Anima 相同，适用 CircleStone Labs Non-Commercial License。
+`bin-lowmem/` 中的 sd-cli 是 stable-diffusion.cpp（MIT License）的 fork，包含移植自 SnapRef（Apache-2.0）的代码；相关许可声明已随 fork 和压缩包附上。SnapRef v3 适配器与 Anima 相同，适用 CircleStone Labs Non-Commercial License。高速模式使用的 Steppe，以及压缩包中的脸部检测模型（由 [light-anime-face-detector](https://github.com/cheese-roll/light-anime-face-detector) 转换而来）采用 MIT License。
 
 `anima-q4.gguf` 是第三方对 Anima Turbo v1.1 进行量子化修改后的版本，并非官方产品。
 
@@ -220,12 +248,21 @@ Anima 采用 CircleStone Labs Non-Commercial License，模型及其衍生品（�
 
 - **Muse VM（2026-12-27，v1.2，公开版 Q4_K_M）：** 已在 AMD EPYC 9D25（`zen4`）上验证全新安装（`install.sh --snapref`）、512×512（1 分 16 秒，峰值独占内存 205 MiB）、832×1216 两阶段生成（t2i 2 分 09 秒〜2 分 19 秒、峰值独占内存 477 MiB；角色 LoRA 3 分 05 秒；SnapRef 命中缓存 3 分 11 秒）；在 Intel Xeon Platinum 8321HC（`cooperlake`）宿主机上也已验证可跑通两阶段生成、角色 LoRA 与 SnapRef。
 - **Muse VM（2026-12-29，v1.3，AMD EPYC 9D25 / `zen4`）：** 在 832×1216 两阶段生成下验证 t2i、角色 LoRA 与 SnapRef（新参考图），与 v1.2 逐像素完全一致，耗时缩短 23%〜27%。
+- **Muse VM（2026-12-31，v1.5 发布前构建）：** 已在常规模式与高速模式下验证 832×1216 的 t2i、角色 LoRA 与 SnapRef。
 - **WSL2（Ubuntu 24.04，v1.2）：** 已用 Anima base 的 Q4 验证 512×512、832×1216 两阶段生成、角色 LoRA、SnapRef 与离线安装。
 - **WSL2（Ubuntu 24.04，Core i3-12100F，无 AVX-512，v1.3）：** 已验证空目录全新安装、从 v1.2 升级，以及使用公开版 Q4_K_M 与 v1.2 逐像素一致（512×512、832×1216 两阶段生成、角色 LoRA、SnapRef）。
 - **WSL2（Ubuntu 24.04，Core i3-12100F，WebUI，2026-12-30）：** 已验证从 Windows 浏览器打开并生成，结果与 `sd-cli` 逐像素一致（512×512、832×1216 两阶段生成、角色 LoRA、SnapRef）。
 - **AMD Ryzen AI Max+ 395（Ubuntu 24.04，2026-12-29）：** robustonian 已验证高速引擎及 v1.3 下的 WebUI。
 
 ## 更新日志
+
+### v1.5（2026-12-31）
+
+- 新增用于大图的高速模式（`--fast`，WebUI 中为“高速”）。在 Muse 上绘制 832×1216 时，比常规模式缩短 37%〜39%；重绘了 1 张小脸的图像缩短 20%（[详情](#高速模式--fastv15-起)）
+- 在没有 AVX-512 但支持 AVX-VNNI 的 CPU（如第 12 代 Intel Core）上，绘制更快且图像逐像素一致。Core i3-12100F 绘制 832×1216 由 90.3 秒降至 59.0 秒
+- 不加 `--mmap` 也能以较少内存运行（可用 `--no-mmap` 关闭）
+- 保存日志会显示图像尺寸，以及使用的是常规模式还是高速模式
+- 常规模式的图像与 v1.4 相同
 
 ### v1.4（2026-12-30）
 

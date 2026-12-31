@@ -2,7 +2,7 @@
 
 [日本語](README.md) | English | [简体中文](README.zh.md)
 
-**Version: v1.4** ([changes](#changes); not related to the number of the model, Anima Turbo v1.1)
+**Version: v1.5** ([changes](#changes); not related to the number of the model, Anima Turbo v1.1)
 
 Steps and scripts for generating Anima illustrations on a CPU-only machine without a GPU (such as a Muse VM with about 1.1 GB of free memory).
 
@@ -29,7 +29,32 @@ This is an unofficial project, not affiliated with Anima's developer (CircleSton
 - Converts character LoRAs in sd-scripts or ComfyUI format to the sd.cpp format so they can be applied (`tools/convert_lora.py`; see SKILL.md)
 - **Draws the character of one reference picture, without a LoRA** ([SnapRef](https://github.com/ArcAnima/SnapRef) v3, ported to sd.cpp: `-r picture --snapref snapref_v3.safetensors`). From the second image of the same picture on, what was read from it is reused, which takes less time (measured on Muse: 3 min 45 s → 3 min 11 s at two-stage 832×1216 in v1.2; 3 min 15 s → 2 min 38 s at 512×512 busy in v1.1)
 - **A fast engine: the same images, to the last pixel, in less time** (for CPUs with AVX-512 VNNI; at 832×1216, 23 to 27% less on Muse and about 50% less on a Ryzen AI Max+ 395; part of the released sd-cli since v1.3, nothing to set up, see [below](#the-fast-engine-avx-512))
+- **A fast mode for large images** (`--fast`; 37 to 39% less time at 832×1216 on Muse; since v1.5, see [below](#fast-mode---fast-since-v15))
 - **A WebUI to draw, browse and search in the browser** (for desktop computers; `webui.sh` starts it, with nothing more to install, see [below](#webui))
+
+## Fast mode (`--fast`, since v1.5)
+
+Draws large images such as 832×1216 in less time than the usual two stages. It draws at half the width and height and doubles that with [Steppe](https://huggingface.co/TensorForger/Steppe-Wan2.1) (20M, 1 step). Where faces are small, as in a full-body picture, it finds them and redraws up to two.
+
+```sh
+bin-lowmem/sd-cli (the usual options) -W 832 -H 1216 --fast -o outputs/fast.png
+```
+
+Measured on Muse (2026-12-31, AMD EPYC 9D25, 4 steps, `-t 2`, seed 42, once each):
+
+| Condition (832×1216) | Normal (two stages) | Fast | Change |
+|---|---:|---:|---:|
+| t2i | 127.6 s | **77.7 s** | -39% |
+| t2i, full body (one small face redrawn) | 114.5 s | **92.1 s** | -20% |
+| Character LoRA | 126.6 s | **79.6 s** | -37% |
+| SnapRef | 154.7 s | **95.8 s** | -38% |
+
+- **The image differs from the normal one.** The finishing step is left out, so the normal mode tends to show more detail. Images of the normal mode are the same as before.
+- Redrawing a small face takes about 16 seconds each on Muse. `--no-face-fix` turns it off.
+- Give the final size to `-W` and `-H`. It cannot be combined with `--hires`.
+- Below 980,000 pixels the normal mode is used by itself. The last line says which one drew the image: `832x1216 fast` or `normal`.
+- Write the eye colour in the prompt; otherwise eyes tend to turn out brown.
+- It took at most 46 MB more memory on Muse.
 
 ## v1.2 vs v1.3 (two-stage 832×1216, measured on Muse, 2026-12-29)
 
@@ -107,7 +132,7 @@ git clone --depth 1 https://github.com/sepiablue-ai/anima-cpu ~/anima-cpu
 bash ~/anima-cpu/install.sh
 ```
 
-- Puts sd-cli (in `bin-lowmem/`) and the models in `~/anima/` (change with the `ANIMA_HOME` environment variable). About 2 GB in total. An earlier `bin/`, `bin-snapref/` and `anima-q3.gguf` are left alone.
+- Puts sd-cli (in `bin-lowmem/`) and the models in `~/anima/` (change with the `ANIMA_HOME` environment variable). About 2.1 GB in total. An earlier `bin/`, `bin-snapref/` and `anima-q3.gguf` are left alone.
 - Files in the repository's `assets/` are used instead of being downloaded (with the same SHA256 check).
 - Checks the SHA256 of every file. Safe to run any number of times: files already in place are not downloaded again, and an interrupted download resumes where it stopped.
 - sd-cli needs `libgomp.so.1`. Where it is missing, install.sh stops; install it with `sudo apt install libgomp1` or similar.
@@ -122,14 +147,14 @@ git -C ~/anima-cpu pull
 bash ~/anima-cpu/install.sh
 ```
 
-- Only what has changed is downloaded. From v1.2 to v1.3 that is sd-cli (about 36 MB); the models, LoRAs and your images stay as they are. From v1.3 to v1.4 nothing is downloaded again.
+- Only what has changed is downloaded. From v1.2 to v1.3 that is sd-cli (about 36 MB); the models, LoRAs and your images stay as they are. From v1.4 to v1.5 it is sd-cli (about 39 MB) and the upscaling model of the fast mode (39 MB).
 - When an agent uses this as a skill, updates are automatic: the skill has it run both commands every time before drawing.
 
 ### What install.sh does
 
 So that you can check it before running it:
 
-- **Downloads:** the release of the sd.cpp fork (the sd-cli zip), three Hugging Face repositories (Q4 model, text encoder and VAE), and madebyollin/taehv on GitHub (the tiny VAE). With `--snapref`, also SnapRef v3 on Hugging Face. See the Contents table below.
+- **Downloads:** the release of the sd.cpp fork (the sd-cli zip), four Hugging Face repositories (Q4 model, text encoder, VAE and the upscaling model of the fast mode), and madebyollin/taehv on GitHub (the tiny VAE). With `--snapref`, also SnapRef v3 on Hugging Face. See the Contents table below.
 - **Checks:** every file is compared with the SHA256 written in install.sh before it is put in place, and is not put in place if it does not match.
 - **Writes to:** `~/anima/` only (change it with `ANIMA_HOME`). It does not use sudo.
 - **Runs:** the extracted sd-cli once with `--version`, to check that it starts.
@@ -198,6 +223,7 @@ The model files are not part of this repository. install.sh fetches them from th
 | `vae.safetensors` | qwen_image_vae (243 MB) | Comfy-Org/Qwen-Image |
 | `taew.safetensors` | TAEHV taew2_1 (22 MB, tiny VAE; full VAE 179 s → 27 s initially, ~4 s at 512×512 and ~14 s at 832×1216 in v1.2) | madebyollin/taehv (GitHub) |
 | `snapref_v3.safetensors` | SnapRef v3 adapter (764 MB, only with `--snapref`) | 0ppxnhximxr/snapref-v3 |
+| `steppe-wan21.safetensors` | Steppe Wan2.1 20M (39 MB, the upscaling model of the fast mode) | TensorForger/Steppe-Wan2.1 |
 | `bin-lowmem/` | stable-diffusion.cpp `master-1239-786ac39` with SnapRef, the low-memory change and the fast engine, Linux x86_64 CPU build (below) | sepiablue-ai/stable-diffusion.cpp (fork) |
 
 ### The sd-cli in bin-lowmem/
@@ -206,11 +232,13 @@ The model files are not part of this repository. install.sh fetches them from th
 
 v1.3 adds the two patches of the fast engine, [patches/fast_engine.patch](patches/fast_engine.patch) and [patches/fast_ggml.patch](patches/fast_ggml.patch) (applied inside `ggml`, after the other two). Matrix products, self-attention, cross-attention, feed-forward (LoRAs and SnapRef included) and convolutions are each computed as one operation, without writing the values in between to memory. The order of additions and roundings is that of the original code, so the result does not change. The source with the patches for sd.cpp applied is the branch [anima-lowmem](https://github.com/sepiablue-ai/stable-diffusion.cpp/tree/anima-lowmem) of the fork.
 
+v1.5 adds the fast mode with its redrawing of faces, and [patches/avx_vnni_ggml.patch](patches/avx_vnni_ggml.patch) for CPUs with AVX-VNNI (applied inside `ggml`, after `fast_ggml.patch`). The source for sd.cpp is the branch [anima-lowmem-8](https://github.com/sepiablue-ai/stable-diffusion.cpp/tree/anima-lowmem-8) of the fork.
+
 ## License
 
 The files in this repository (scripts and documentation) are under the [MIT License](LICENSE). It covers only the files in this repository: the models and stable-diffusion.cpp that install.sh downloads are under the licenses of their own sources.
 
-The sd-cli in `bin-lowmem/` is a fork of stable-diffusion.cpp (MIT License) that includes code ported from SnapRef (Apache-2.0); the license notices are in the fork and in its zip. The SnapRef v3 adapter is under the same CircleStone Labs Non-Commercial License as Anima.
+The sd-cli in `bin-lowmem/` is a fork of stable-diffusion.cpp (MIT License) that includes code ported from SnapRef (Apache-2.0); the license notices are in the fork and in its zip. The SnapRef v3 adapter is under the same CircleStone Labs Non-Commercial License as Anima. Steppe, used by the fast mode, and the face detector in the zip (converted from [light-anime-face-detector](https://github.com/cheese-roll/light-anime-face-detector)) are under the MIT License.
 
 `anima-q4.gguf` is a version of Anima Turbo v1.1 modified (quantized) by a third party and not an official product.
 
@@ -220,12 +248,21 @@ Anima is under the CircleStone Labs Non-Commercial License. The model and its de
 
 - **Muse's VM (2026-12-27, v1.2, the published Q4_K_M):** fresh install (`install.sh --snapref`), 512×512 (1 min 16 s, peak anonymous memory 205 MiB), and two-stage 832×1216 (t2i 2 min 09 s to 2 min 19 s, peak anonymous memory 477 MiB; character LoRA 3 min 05 s; SnapRef cache hit 3 min 11 s) were checked on AMD EPYC 9D25 (`zen4`). Two-stage 832×1216, character LoRA, and SnapRef were also verified to complete on an Intel Xeon Platinum 8321HC (`cooperlake`) host.
 - **Muse's VM (2026-12-29, v1.3, AMD EPYC 9D25 / `zen4`):** two-stage 832×1216 with t2i, a character LoRA and SnapRef (a new reference picture): the same images as v1.2 to the last pixel, in 23 to 27% less time.
+- **Muse's VM (2026-12-31, a build from before the release of v1.5):** 832×1216 with t2i, a character LoRA and SnapRef were checked in the normal and the fast mode.
 - **WSL2 (Ubuntu 24.04, v1.2):** 512×512, 832×1216 in two stages, a character LoRA, SnapRef, and offline install were checked with a Q4 of Anima base.
 - **WSL2 (Ubuntu 24.04, Core i3-12100F, no AVX-512, v1.3):** a new installation into an empty folder, updating from v1.2, and the same images as v1.2 to the last pixel with the published Q4_K_M (512×512, 832×1216 in two stages, a character LoRA, SnapRef) were checked.
 - **WSL2 (Ubuntu 24.04, Core i3-12100F, WebUI, 2026-12-30):** opened in the browser of Windows; the images are the same as those of `sd-cli` to the last pixel (512×512, 832×1216 in two stages, a character LoRA, SnapRef).
 - **AMD Ryzen AI Max+ 395 (Ubuntu 24.04, 2026-12-29):** the fast engine, and the WebUI with v1.3, were checked by robustonian.
 
 ## Changes
+
+### v1.5 (2026-12-31)
+
+- A fast mode for large images (`--fast`; "Quick" in the WebUI). At 832×1216 on Muse it takes 37 to 39% less time than the normal mode, and 20% less where one small face was redrawn ([details](#fast-mode---fast-since-v15))
+- CPUs with AVX-VNNI but no AVX-512 (such as 12th generation Intel Core) draw the same images, to the last pixel, in less time: 90.3 → 59.0 s at 832×1216 on a Core i3-12100F
+- Little memory is needed without `--mmap`, too (`--no-mmap` turns that off)
+- The log line of a saved image tells its size and whether it was drawn in the normal or the fast mode
+- Images of the normal mode are the same as in v1.4
 
 ### v1.4 (2026-12-30)
 

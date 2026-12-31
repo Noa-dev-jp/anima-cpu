@@ -44,6 +44,7 @@ bash ~/anima-cpu/webui.sh --lan
 
 - Write the **prompt** as tags. **Tags** offers a list of 660 to choose from; typing Japanese suggests the English tag.
 - **Finish** shows how long a picture will take on this computer. That is learned only from the pictures drawn on it, and the time left is put right with every step. For the first picture, and the first one after an update of `sd-cli` or a change of the number of threads, the numbers appear when the first step is done.
+- For large images, choose between **Normal** and **Quick** (since v1.5). Quick works from about 980,000 pixels and redraws small faces by itself. If it cannot be chosen, run `install.sh` and start the WebUI again.
 - The picture appears while it is drawn. More can wait in the queue; ∞ keeps drawing until you stop it.
 - **All settings** has everything: sampler, CFG, two-stage drawing, sigmas and so on. What differs from the standard is marked; click the mark to put it back.
 - `(smile:1.2)` for emphasis (or Ctrl+Up/Down), `{morning|night}` for a random choice, and `__name__` for a random line of `~/anima/wildcards/name.txt`.
