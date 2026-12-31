@@ -119,7 +119,7 @@ class Engine:
             strength, mode, mp = snapref
             args += ["--snapref", c.snapref.name, "--snapref-strength", str(strength), "--snapref-mode", mode,
                      "--snapref-mp", str(mp)]
-        return tuple(args), tuple(sorted(env.items())), c["nice"], c.release
+        return tuple(args), tuple(sorted(env.items())), c["nice"], c.release, c.fast_available
 
     async def ensure(self, snapref: tuple | None) -> None:
         """Have an engine running with the settings of the next picture."""
@@ -130,7 +130,7 @@ class Engine:
         await self.stop()
         self._set("starting")
         (self.config.refs / "cache").mkdir(parents=True, exist_ok=True)
-        args, env, nice, _ = key
+        args, env, nice, *_ = key
         self.lines.clear()
         self.key = key
         self.proc = await asyncio.create_subprocess_exec(

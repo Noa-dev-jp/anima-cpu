@@ -665,6 +665,11 @@ class Times(Folder):
         self.assertIsNone(first_pass(p))
         app = server.App(self.dir)
         self.assertTrue(app.state()["fast"])
+        # a running engine must start again when Steppe appears: it reads the list of allowed files only at its start
+        key = app.engine._key(None)
+        (c.home / "steppe-wan21.safetensors").rename(c.home / "away")
+        self.assertNotEqual(app.engine._key(None), key)
+        (c.home / "away").rename(c.home / "steppe-wan21.safetensors")
         req = asyncio.run(app.queue.request(p))
         self.assertNotIn("hires", req)
         self.assertEqual((req["width"], req["height"], req["fast"], req["face_fix"]), (832, 1216, True, False))
