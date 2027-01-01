@@ -2,7 +2,7 @@
 
 [日本語](README.md) | [English](README.en.md) | 简体中文
 
-**版本：v1.5**（[更新日志](#更新日志)；与模型版本 Anima Turbo v1.1 无关）
+**版本：v1.5.1**（[更新日志](#更新日志)；与模型版本 Anima Turbo v1.1 无关）
 
 用于在无 GPU 的纯 CPU 环境（例如约 1.1 GB 可用内存的 Muse VM）上生成 Anima 插画的步骤与脚本。
 
@@ -147,7 +147,7 @@ git -C ~/anima-cpu pull
 bash ~/anima-cpu/install.sh
 ```
 
-- 只会重新下载有更新的文件。从 v1.2 升级到 v1.3 时仅更新 sd-cli（约 36 MB），模型、LoRA 和已生成的图片都会保留。从 v1.4 升级到 v1.5 时，只下载 sd-cli（约 39 MB）和高速模式所用的放大模型（39 MB）。
+- 只会重新下载有更新的文件。从 v1.2 升级到 v1.3 时仅更新 sd-cli（约 36 MB），模型、LoRA 和已生成的图片都会保留。从 v1.4 升级到 v1.5 时，只下载 sd-cli（约 39 MB）和高速模式所用的放大模型（39 MB）。从 v1.5 升级到 v1.5.1 时，只下载 sd-cli（约 39 MB）。
 - 作为 Agent 技能使用时，每次绘制前都会按流程执行上述两条命令，因此会自动保持最新。
 
 ### install.sh 会做什么
@@ -234,6 +234,8 @@ v1.3 又新增了高速引擎的两个补丁：[patches/fast_engine.patch](patch
 
 v1.5 新增了高速模式与脸部重绘，以及面向支持 AVX-VNNI 的 CPU 的 [patches/avx_vnni_ggml.patch](patches/avx_vnni_ggml.patch)（在 `ggml` 目录内、`fast_ggml.patch` 之后应用）。sd.cpp 侧的源码位于 fork 的 [anima-lowmem-8](https://github.com/sepiablue-ai/stable-diffusion.cpp/tree/anima-lowmem-8) 分支。
 
+v1.5.1 改进了可用内存较少时的处理（[更新日志](#v1512027-01-01)）。sd.cpp 侧的源码位于 fork 的 [anima-lowmem-9](https://github.com/sepiablue-ai/stable-diffusion.cpp/tree/anima-lowmem-9) 分支，`ggml` 的补丁与 v1.5 相同。读取新参考图时的省内存处理可用 `SD_SNAPREF_DIRECT_CAPTURE=0` 关闭。
+
 ## 许可证
 
 本仓库中的文件（脚本与文档）采用 [MIT License](LICENSE)。该许可仅适用于本仓库内的文件；`install.sh` 下载的各模型与 stable-diffusion.cpp 分别受其各自来源的许可证约束。
@@ -249,12 +251,22 @@ Anima 采用 CircleStone Labs Non-Commercial License，模型及其衍生品（�
 - **Muse VM（2026-12-27，v1.2，公开版 Q4_K_M）：** 已在 AMD EPYC 9D25（`zen4`）上验证全新安装（`install.sh --snapref`）、512×512（1 分 16 秒，峰值独占内存 205 MiB）、832×1216 两阶段生成（t2i 2 分 09 秒〜2 分 19 秒、峰值独占内存 477 MiB；角色 LoRA 3 分 05 秒；SnapRef 命中缓存 3 分 11 秒）；在 Intel Xeon Platinum 8321HC（`cooperlake`）宿主机上也已验证可跑通两阶段生成、角色 LoRA 与 SnapRef。
 - **Muse VM（2026-12-29，v1.3，AMD EPYC 9D25 / `zen4`）：** 在 832×1216 两阶段生成下验证 t2i、角色 LoRA 与 SnapRef（新参考图），与 v1.2 逐像素完全一致，耗时缩短 23%〜27%。
 - **Muse VM（2026-12-31，v1.5 发布前构建）：** 已在常规模式与高速模式下验证 832×1216 的 t2i、角色 LoRA 与 SnapRef。常规模式的图像与 v1.4 逐像素一致。
+- **Muse VM（2027-01-01，v1.5.1 发布前构建，AMD EPYC 9D25）：** 在相同条件下用 v1.5 与 v1.5.1 绘制并比较了 10 组 832×1216 图像（常规模式、高速模式、使用新参考图的 SnapRef）。9 组逐像素一致；解码分两次进行的 1 组，颜色最多相差 1/255。
 - **WSL2（Ubuntu 24.04，v1.2）：** 已用 Anima base 的 Q4 验证 512×512、832×1216 两阶段生成、角色 LoRA、SnapRef 与离线安装。
 - **WSL2（Ubuntu 24.04，Core i3-12100F，无 AVX-512，v1.3）：** 已验证空目录全新安装、从 v1.2 升级，以及使用公开版 Q4_K_M 与 v1.2 逐像素一致（512×512、832×1216 两阶段生成、角色 LoRA、SnapRef）。
 - **WSL2（Ubuntu 24.04，Core i3-12100F，WebUI，2026-12-30）：** 已验证从 Windows 浏览器打开并生成，结果与 `sd-cli` 逐像素一致（512×512、832×1216 两阶段生成、角色 LoRA、SnapRef）。
 - **AMD Ryzen AI Max+ 395（Ubuntu 24.04，2026-12-29）：** robustonian 已验证高速引擎及 v1.3 下的 WebUI。
 
 ## 更新日志
+
+### v1.5.1（2027-01-01）
+
+可用内存较少时，更容易把图画完。绘制方式与 v1.5 相同。
+
+- 内存不足时，会自动将图像解码分为上下两次进行。832×1216 高速模式下，峰值独占内存由 509 MB 降至 329 MB（Muse，各 1 次）。分次解码的图像，颜色可能有极小差异（已确认的范围内最多 3/255；若重绘了小脸，脸部周围的差异可能更大）。源自 [koxn-dev](https://github.com/koxn-dev) 的调查与提案（[Issue #8](https://github.com/sepiablue-ai/anima-cpu/issues/8)）
+- 降低了 SnapRef 使用新参考图绘制第一张图时的内存：峰值独占内存由 884 MB 降至 573 MB（Muse，832×1216，各 1 次），图像不变。由 [aldier-g](https://github.com/aldier-g) 贡献（[PR #6](https://github.com/sepiablue-ai/anima-cpu/pull/6)）
+- 准备计算时，曾因把实际不会用到的内存也计算在内而以“内存不足”停止；现在只显示警告并继续
+- 可用内存极少时，仍可能中途停止，尤其是高速模式重绘小脸时，以及 SnapRef 读取参考图时。遇到这种情况，请稍等片刻后重新绘制。在 PC 上使用时，关闭其他占用较大的程序可以腾出内存
 
 ### v1.5（2026-12-31）
 

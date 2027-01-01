@@ -2,7 +2,7 @@
 
 [日本語](README.md) | English | [简体中文](README.zh.md)
 
-**Version: v1.5** ([changes](#changes); not related to the number of the model, Anima Turbo v1.1)
+**Version: v1.5.1** ([changes](#changes); not related to the number of the model, Anima Turbo v1.1)
 
 Steps and scripts for generating Anima illustrations on a CPU-only machine without a GPU (such as a Muse VM with about 1.1 GB of free memory).
 
@@ -147,7 +147,7 @@ git -C ~/anima-cpu pull
 bash ~/anima-cpu/install.sh
 ```
 
-- Only what has changed is downloaded. From v1.2 to v1.3 that is sd-cli (about 36 MB); the models, LoRAs and your images stay as they are. From v1.4 to v1.5 it is sd-cli (about 39 MB) and the upscaling model of the fast mode (39 MB).
+- Only what has changed is downloaded. From v1.2 to v1.3 that is sd-cli (about 36 MB); the models, LoRAs and your images stay as they are. From v1.4 to v1.5 it is sd-cli (about 39 MB) and the upscaling model of the fast mode (39 MB). From v1.5 to v1.5.1 it is only sd-cli (about 39 MB).
 - When an agent uses this as a skill, updates are automatic: the skill has it run both commands every time before drawing.
 
 ### What install.sh does
@@ -234,6 +234,8 @@ v1.3 adds the two patches of the fast engine, [patches/fast_engine.patch](patche
 
 v1.5 adds the fast mode with its redrawing of faces, and [patches/avx_vnni_ggml.patch](patches/avx_vnni_ggml.patch) for CPUs with AVX-VNNI (applied inside `ggml`, after `fast_ggml.patch`). The source for sd.cpp is the branch [anima-lowmem-8](https://github.com/sepiablue-ai/stable-diffusion.cpp/tree/anima-lowmem-8) of the fork.
 
+v1.5.1 changes what happens when little memory is free ([changes](#v151-2027-01-01)). The source for sd.cpp is the branch [anima-lowmem-9](https://github.com/sepiablue-ai/stable-diffusion.cpp/tree/anima-lowmem-9) of the fork; the patches for `ggml` are those of v1.5. `SD_SNAPREF_DIRECT_CAPTURE=0` turns off the lower memory use when a new reference picture is read.
+
 ## License
 
 The files in this repository (scripts and documentation) are under the [MIT License](LICENSE). It covers only the files in this repository: the models and stable-diffusion.cpp that install.sh downloads are under the licenses of their own sources.
@@ -249,12 +251,22 @@ Anima is under the CircleStone Labs Non-Commercial License. The model and its de
 - **Muse's VM (2026-12-27, v1.2, the published Q4_K_M):** fresh install (`install.sh --snapref`), 512×512 (1 min 16 s, peak anonymous memory 205 MiB), and two-stage 832×1216 (t2i 2 min 09 s to 2 min 19 s, peak anonymous memory 477 MiB; character LoRA 3 min 05 s; SnapRef cache hit 3 min 11 s) were checked on AMD EPYC 9D25 (`zen4`). Two-stage 832×1216, character LoRA, and SnapRef were also verified to complete on an Intel Xeon Platinum 8321HC (`cooperlake`) host.
 - **Muse's VM (2026-12-29, v1.3, AMD EPYC 9D25 / `zen4`):** two-stage 832×1216 with t2i, a character LoRA and SnapRef (a new reference picture): the same images as v1.2 to the last pixel, in 23 to 27% less time.
 - **Muse's VM (2026-12-31, a build from before the release of v1.5):** 832×1216 with t2i, a character LoRA and SnapRef were checked in the normal and the fast mode. The images of the normal mode are the same as in v1.4 to the last pixel.
+- **Muse's VM (2027-01-01, a build from before the release of v1.5.1, AMD EPYC 9D25):** 10 pairs of images at 832×1216 (normal mode, fast mode, and SnapRef with a new reference picture) were drawn with v1.5 and v1.5.1 under the same conditions. 9 pairs are the same to the last pixel. In the one pair where the decoding was split in two, colours differ by 1/255 at most.
 - **WSL2 (Ubuntu 24.04, v1.2):** 512×512, 832×1216 in two stages, a character LoRA, SnapRef, and offline install were checked with a Q4 of Anima base.
 - **WSL2 (Ubuntu 24.04, Core i3-12100F, no AVX-512, v1.3):** a new installation into an empty folder, updating from v1.2, and the same images as v1.2 to the last pixel with the published Q4_K_M (512×512, 832×1216 in two stages, a character LoRA, SnapRef) were checked.
 - **WSL2 (Ubuntu 24.04, Core i3-12100F, WebUI, 2026-12-30):** opened in the browser of Windows; the images are the same as those of `sd-cli` to the last pixel (512×512, 832×1216 in two stages, a character LoRA, SnapRef).
 - **AMD Ryzen AI Max+ 395 (Ubuntu 24.04, 2026-12-29):** the fast engine, and the WebUI with v1.3, were checked by robustonian.
 
 ## Changes
+
+### v1.5.1 (2027-01-01)
+
+More images are finished when little memory is free. They are drawn the same way as in v1.5.
+
+- When memory is short, the picture is decoded in two parts, an upper and a lower one, by itself. At 832×1216 in the fast mode the peak of anonymous memory went from 509 to 329 MB (Muse, one run each). Colours of such an image can differ very slightly (3/255 at most where checked; more around a small face that is redrawn). From the research and proposal of [koxn-dev](https://github.com/koxn-dev) ([issue #8](https://github.com/sepiablue-ai/anima-cpu/issues/8))
+- SnapRef takes less memory for the first image with a new reference picture: the peak of anonymous memory went from 884 to 573 MB (Muse, 832×1216, one run each). The images stay the same. Contributed by [aldier-g](https://github.com/aldier-g) ([PR #6](https://github.com/sepiablue-ai/anima-cpu/pull/6))
+- Drawing could stop for lack of memory because of an estimate that counted memory which is never used. That is now only a warning
+- With very little free memory it can still stop partway, above all when the fast mode redraws a small face and when SnapRef loads a reference picture. If that happens, wait a little and draw again. On a PC, closing other heavy programs frees memory
 
 ### v1.5 (2026-12-31)
 
